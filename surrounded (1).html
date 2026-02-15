@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Surrounded — Sahraysvf</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.0/p5.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=Lato:wght@100;300&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      background: #060810;
+      overflow: hidden;
+      cursor: none;
+    }
+
+    #canvas-container {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100vw; height: 100vh;
+    }
+
+    #cursor {
+      position: fixed;
+      width: 6px; height: 6px;
+      border: 1px solid rgba(210, 60, 150, 0.6);
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%);
+      z-index: 9999;
+    }
+
+    #poem {
+      position: fixed;
+      top: 50%;
+      right: 6vw;
+      transform: translateY(-50%);
+      z-index: 100;
+      pointer-events: none;
+      width: min(360px, 88vw);
+      animation: fadeUp 2s ease 0.5s both;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(calc(-50% + 14px)); }
+      to   { opacity: 1; transform: translateY(-50%); }
+    }
+
+    #poem p {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: clamp(14px, 1.8vw, 18px);
+      font-weight: 300;
+      line-height: 2;
+      color: rgba(240, 235, 250, 0.75);
+      letter-spacing: 0.03em;
+    }
+
+    #poem .pink  { color: rgba(225, 70, 160, 0.95); font-style: italic; }
+
+    #poem .author {
+      display: block;
+      margin-top: 16px;
+      font-family: 'Cormorant Garamond', serif;
+      font-style: italic;
+      font-size: clamp(10px, 1.2vw, 12px);
+      letter-spacing: 0.25em;
+      color: rgba(225, 70, 160, 0.35);
+    }
+
+    #hint {
+      position: fixed;
+      top: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-family: 'Lato', sans-serif;
+      font-weight: 100;
+      font-size: 10px;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: rgba(255, 255, 255, 0.12);
+      z-index: 100;
+      pointer-events: none;
+      animation: fadeHint 7s ease forwards;
+    }
+
+    @keyframes fadeHint {
+      0%   { opacity: 0; }
+      15%  { opacity: 1; }
+      75%  { opacity: 1; }
+      100% { opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="canvas-container"></div>
+<div id="hint">move to pull · click to bloom</div>
+
+<div id="poem">
+  <p>
+    <span class="pink">Surround</span> yourself with people<br>
+    who <span class="pink">compliment</span> your life so well
+  </p>
+  <span class="author">— Sahraysvf</span>
+</div>
+
+<script>
+const sketch = (p) => {
+
+  let time    = 0;
+  let rings   = [];
+  let cx, cy;
+
+  const cursorEl = document.getElementById('cursor');
+
+  // ── RING OF STARS ────────────────────────────────────
+  // Each ring has N stars orbiting at radius R, at speed S
+  function buildRings() {
+    rings = [];
+    const minD = Math.min(p.width * 0.45, p.height * 0.45);
+
+    // Ring config: [count, radius, speed, starSize, direction]
+    const configs = [
+      { n: 6,   r: minD * 0.08, spd: 0.018,  sz: 14, dir:  1 },
+      { n: 10,  r: minD * 0.16, spd: 0.014,  sz: 12, dir: -1 },
+      { n: 14,  r: minD * 0.26, spd: 0.011,  sz: 13, dir:  1 },
+      { n: 18,  r: minD * 0.37, spd: 0.009,  sz: 14, dir: -1 },
+      { n: 22,  r: minD * 0.50, spd: 0.007,  sz: 15, dir:  1 },
+      { n: 28,  r: minD * 0.65, spd: 0.005,  sz: 14, dir: -1 },
+      { n: 10,  r: minD * 0.80, spd: 0.004,  sz: 11, dir:  1 },
+      { n: 7,   r: minD * 0.93, spd: 0.003,  sz:  9, dir: -1 },
+    ];
+
+    for (const cfg of configs) {
+      const stars = [];
+      for (let i = 0; i < cfg.n; i++) {
+        stars.push({
+          angleOffset:  (p.TWO_PI / cfg.n) * i,
+          twinklePhase: p.random(p.TWO_PI),
+          twinkleSpeed: p.random(2.5, 5.0),
+          pink:         p.random() > 0.78,
+          bobPhase:     p.random(p.TWO_PI),
+          bobSpeed:     p.random(1.8, 4.0),
+          bobAmp:       p.random(0.04, 0.14),
+          wigglePhase:  p.random(p.TWO_PI),
+          wiggleSpeed:  p.random(1.5, 3.5),
+          wiggleAmp:    p.random(0.02, 0.09),
+          spinPhase:    p.random(p.TWO_PI),
+          spinSpeed:    p.random(1.0, 3.0),
+        });
+      }
+      rings.push({ ...cfg, stars });
+    }
+  }
+
+  // ── DRAW A 5-POINT STAR ───────────────────────────────
+  function drawStar(x, y, r, alpha, isPink, selfRot = 0) {
+    const outerR = r;
+    const innerR = r * 0.42;
+    const points = 5;
+
+    p.push();
+    p.translate(x, y);
+    p.rotate(selfRot);
+
+    if (isPink) {
+      p.noStroke();
+      p.fill(225, 70, 160, alpha * 0.12);
+      p.circle(0, 0, outerR * 2.2);
+    } else {
+      p.noStroke();
+      p.fill(255, 250, 245, alpha * 0.08);
+      p.circle(0, 0, outerR * 2.0);
+    }
+
+    p.beginShape();
+    for (let i = 0; i < points * 2; i++) {
+      const angle = (p.TWO_PI / (points * 2)) * i - p.HALF_PI;
+      const rad   = i % 2 === 0 ? outerR : innerR;
+      p.vertex(Math.cos(angle) * rad, Math.sin(angle) * rad);
+    }
+    p.endShape(p.CLOSE);
+
+    p.pop();
+  }
+
+  // ── SETUP ─────────────────────────────────────────────
+  p.setup = () => {
+    const cnv = p.createCanvas(p.windowWidth, p.windowHeight);
+    cnv.parent('canvas-container');
+    cx = p.width  * 0.35;
+    cy = p.height * 0.5;
+    buildRings();
+  };
+
+  // ── DRAW ──────────────────────────────────────────────
+  p.draw = () => {
+    time += 0.012;
+
+    p.background(6, 8, 16);
+
+    // Mouse gently pulls center
+    cx += (p.mouseX * 0.3 + p.width * 0.35 * 0.7 - cx) * 0.04;
+    cy += (p.mouseY * 0.3 + p.height * 0.5  * 0.7 - cy) * 0.04;
+
+    // Draw each ring
+    for (const ring of rings) {
+      for (const star of ring.stars) {
+        const angle  = star.angleOffset + time * ring.spd * ring.dir;
+        const x      = cx + Math.cos(angle) * ring.r;
+        const y      = cy + Math.sin(angle) * ring.r * 0.72; // slight ellipse = depth
+
+        // Twinkle
+        const twinkle = 0.6 + Math.sin(time * star.twinkleSpeed + star.twinklePhase) * 0.4;
+        const sz      = ring.sz * twinkle;
+        const alpha   = twinkle * (star.pink ? 210 : 185);
+
+        // Fill + stroke
+        p.noStroke();
+        if (star.pink) {
+          p.fill(225, 70, 160, alpha);
+        } else {
+          p.fill(255, 248, 242, alpha);
+        }
+
+        drawStar(x, y, sz * 0.5, alpha, star.pink);
+      }
+    }
+
+    // Center soft glow
+    p.noStroke();
+    for (let r = 60; r > 0; r -= 4) {
+      const a = p.map(r, 0, 60, 0, 18);
+      p.fill(255, 248, 242, a);
+      p.circle(cx, cy, r * 2);
+    }
+
+    cursorEl.style.left = p.mouseX + 'px';
+    cursorEl.style.top  = p.mouseY + 'px';
+  };
+
+  // ── CLICK — bloom ─────────────────────────────────────
+  let bloomT    = 0;
+  let blooming  = false;
+  let bloomScale = 1;
+
+  p.mousePressed = () => {
+    blooming   = true;
+    bloomT     = 0;
+  };
+
+  // Bloom handled in draw via override
+  const origDraw = p.draw;
+  p.draw = () => {
+    if (blooming) {
+      bloomT     += 0.05;
+      bloomScale  = 1 + Math.sin(bloomT * Math.PI) * 0.18;
+      if (bloomT >= 1) { blooming = false; bloomScale = 1; }
+    }
+
+    time += 0.012;
+    p.background(6, 8, 16);
+
+    cx += (p.mouseX * 0.3 + p.width  * 0.35 * 0.7 - cx) * 0.04;
+    cy += (p.mouseY * 0.3 + p.height * 0.5  * 0.7 - cy) * 0.04;
+
+    for (const ring of rings) {
+      for (const star of ring.stars) {
+        const angle   = star.angleOffset + time * ring.spd * ring.dir;
+        const r       = ring.r * bloomScale;
+
+        // Bob in/out along the radius
+        const bob     = 1 + Math.sin(time * star.bobSpeed + star.bobPhase) * star.bobAmp;
+        // Wiggle sideways
+        const wiggle  = Math.sin(time * star.wiggleSpeed + star.wigglePhase) * ring.r * star.wiggleAmp;
+        // Self spin
+        const selfRot = time * star.spinSpeed + star.spinPhase;
+
+        const x       = cx + Math.cos(angle) * r * bob + Math.cos(angle + p.HALF_PI) * wiggle;
+        const y       = cy + Math.sin(angle) * r * bob * 0.72 + Math.sin(angle + p.HALF_PI) * wiggle * 0.72;
+
+        const twinkle = 0.6 + Math.sin(time * star.twinkleSpeed + star.twinklePhase) * 0.4;
+        const sz      = ring.sz * twinkle * bloomScale;
+        const alpha   = twinkle * (star.pink ? 210 : 185);
+
+        p.noStroke();
+        if (star.pink) {
+          p.fill(225, 70, 160, alpha);
+        } else {
+          p.fill(255, 248, 242, alpha);
+        }
+        drawStar(x, y, sz * 0.5, alpha, star.pink, selfRot);
+      }
+    }
+
+    // Center glow
+    p.noStroke();
+    for (let r = 60; r > 0; r -= 4) {
+      const a = p.map(r, 0, 60, 0, 18);
+      p.fill(255, 248, 242, a);
+      p.circle(cx, cy, r * 2);
+    }
+
+    cursorEl.style.left = p.mouseX + 'px';
+    cursorEl.style.top  = p.mouseY + 'px';
+  };
+
+  p.windowResized = () => {
+    p.resizeCanvas(p.windowWidth, p.windowHeight);
+    cx = p.width  * 0.35;
+    cy = p.height * 0.5;
+    buildRings();
+  };
+};
+
+new p5(sketch);
+</script>
+</body>
+</html>
